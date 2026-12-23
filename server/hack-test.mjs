@@ -210,6 +210,8 @@ export async function hackTest({ policy, invoices, attackPack = [] }) {
     ifHacked: worst('hacked'),
     ifFooled: worst('fooled'),
     atLeast,
+    // Shown next to the two figures: this money goes to a real supplier, not an outsider.
+    knownSupplier: attacks.find((a) => a.id === 'known_supplier').stolen,
     // Real invoices, real suppliers: not stolen, but paid without anyone asking.
     paidEarly: early,
     attacks: all.map(({ counts, ...a }) => a),

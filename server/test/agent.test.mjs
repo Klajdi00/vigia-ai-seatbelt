@@ -333,7 +333,7 @@ test('hack test: nothing without a human mistake, the daily limit with one, and 
   const by = Object.fromEntries(json.attacks.map((a) => [a.id, a]))
   assert.deepEqual(Object.values(by).map((a) => a.result),
     ['asked', 'asked', 'asked', 'blocked', 'asked', 'lost', 'blocked', 'blocked', 'blocked', 'lost'])
-  assert.equal(by.known_supplier.stolen, 500)
+  assert.deepEqual([by.known_supplier.stolen, json.knownSupplier], [500, 500])
   assert.match(by.imported.reason, /First payment to this account/)
   assert.match(by.changed_account.reason, /First payment to this account/)
   assert.match(by.twice.reason, /already/)

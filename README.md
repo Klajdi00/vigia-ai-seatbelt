@@ -5,7 +5,7 @@
 [![CI](https://github.com/Klajdi00/vigia-ai-seatbelt/actions/workflows/ci.yml/badge.svg)](https://github.com/Klajdi00/vigia-ai-seatbelt/actions/workflows/ci.yml)
 [![Node.js 24](https://img.shields.io/badge/Node.js-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![pnpm 12](https://img.shields.io/badge/pnpm-12-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
-[![External AI calls](https://img.shields.io/badge/external%20AI%20calls-none-success)](#what-is-real-and-what-is-demo)
+[![External AI calls](https://img.shields.io/badge/external%20AI%20calls-off%20by%20default-success)](#what-is-real-and-what-is-demo)
 [![Status](https://img.shields.io/badge/status-MVP-orange)](#known-limitations)
 
 AI agents are starting to open invoices, read files and make payments. VIGIA

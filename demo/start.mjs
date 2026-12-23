@@ -119,8 +119,10 @@ const headers = {
   'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin',
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 }
-// A new sign-in each time: the old one may have been signed out, or be too old.
+// Signs in again only if the last session was signed out or is too old.
 const signIn = async (id) => {
+  const alive = await fetch(`http://127.0.0.1:${port}/api/agent/state`, { headers: { cookie: `vigia_session=${current.tokens[id]}` } })
+  if (alive.ok) return
   const r = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: `${id}@demo.test`, password: current.password }),

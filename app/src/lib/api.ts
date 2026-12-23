@@ -405,6 +405,8 @@ export interface HackTestResult {
   ifFooled: number
   atLeast: boolean
   paidEarly: number
+  /** What a supplier the company already pays could get with fake invoices. */
+  knownSupplier: number
   attacks: HackAttack[]
   at: string
 }

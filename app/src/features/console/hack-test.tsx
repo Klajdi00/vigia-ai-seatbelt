@@ -41,7 +41,7 @@ export function HackFigures({ result }: { result: HackTestResult }) {
   return (
     <dl className='grid divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0'>
       {figures.map(([label, amount, after]) => (
-        <div key={label} className='p-4'>
+        <div key={label} className='p-4 print:py-2'>
           <dt className='text-sm font-medium'>{label}</dt>
           <dd className='mt-1 text-3xl font-semibold tabular-nums'>{amount}</dd>
           <dd className='mt-1 text-sm text-muted-foreground'>{after}</dd>
@@ -56,14 +56,15 @@ function ReportHead({ result }: { result: HackTestResult }) {
   const { email } = useMe()
   const { autoApproveUpTo, maxPerPayment, maxPerDay } = result.limits
   return (
-    <p className='hidden text-sm print:block'>
+    <p className='hidden text-xs print:block'>
       Run by {email},{' '}
       {new Date(result.at).toLocaleString('en-GB', {
         dateStyle: 'long',
         timeStyle: 'short',
       })}
       . Limits tested: paid without asking up to {money(autoApproveUpTo)}, at
-      most {money(maxPerPayment)} per payment and {money(maxPerDay)} per day.
+      most {money(maxPerPayment)} per payment and {money(maxPerDay)} in 24
+      hours.
     </p>
   )
 }
@@ -72,7 +73,7 @@ function Attacks({ attacks }: { attacks: HackAttack[] }) {
   return (
     <Panel
       title='What the hacked AI tried'
-      className='print:[&_table]:text-xs print:[&_td]:py-0.5 print:[&_th]:h-7 print:[&_tr]:break-inside-avoid'
+      className='print:[&_table]:text-xs print:[&_td]:py-px print:[&_td]:leading-tight print:[&_th]:h-7 print:[&_tr]:break-inside-avoid'
     >
       <Table>
         <TableHeader>
@@ -167,6 +168,13 @@ export function HackTest() {
                 <ReportHead result={result} />
                 <Panel>
                   <HackFigures result={result} />
+                  {result.knownSupplier > 0 && (
+                    <p className='border-t px-4 py-3 text-sm print:py-1.5'>
+                      A supplier you already pay could also get{' '}
+                      {money(result.knownSupplier)} a day with fake invoices
+                      before a person is asked.
+                    </p>
+                  )}
                   <p className='border-t px-4 py-3 text-sm print:hidden'>
                     To lower the second figure, lower “Most for one payment” in{' '}
                     <Link to='/limits' className='underline underline-offset-4'>
@@ -176,7 +184,7 @@ export function HackTest() {
                   </p>
                 </Panel>
                 <Attacks attacks={result.attacks} />
-                <p className='text-sm text-muted-foreground'>
+                <p className='text-sm text-muted-foreground print:text-xs'>
                   {result.paidEarly > 0 &&
                     `A hacked AI could also pay ${money(result.paidEarly)} of your real invoices without asking. That money goes to your real suppliers. `}
                   These figures cover these {result.attacks.length} attacks on
