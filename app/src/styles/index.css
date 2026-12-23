@@ -94,3 +94,17 @@
     height: 0;
   }
 }
+
+/* On paper: only the page itself, without the menu, the top bar or messages. */
+@media print {
+  [data-slot='sidebar'],
+  [data-slot='sidebar-gap'],
+  header:has([data-slot='sidebar-trigger']),
+  [data-sonner-toaster],
+  a[href='#content'] {
+    display: none !important;
+  }
+  body {
+    padding: 0 !important;
+  }
+}

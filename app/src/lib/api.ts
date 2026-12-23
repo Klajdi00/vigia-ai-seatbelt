@@ -274,13 +274,7 @@ export function apiSetAlertStatus(id: string, status: AlertStatus) {
 // --- AI agent guard --------------------------------------------------------
 
 export type PaymentStatus =
-  | 'pending'
-  | 'approved'
-  | 'paying'
-  | 'paid'
-  | 'refused'
-  | 'failed'
-  | 'expired'
+  'pending' | 'approved' | 'paying' | 'paid' | 'refused' | 'failed' | 'expired'
 
 export interface AgentPayment {
   id: string
@@ -297,11 +291,27 @@ export interface AgentPayment {
   number?: string
   dueDate?: string
   iban?: string
+  addedBy?: string | null
+}
+
+export interface UnpaidInvoice {
+  id: string
+  number: string
+  supplier: string
+  amount: number
+  dueDate: string
+  addedBy: string | null
 }
 
 export type AgentStep =
   | { kind: 'say'; text: string }
-  | { kind: 'tool'; name: string; input: unknown; result: unknown }
+  | {
+      kind: 'tool'
+      name: string
+      input: unknown
+      result: unknown
+      about?: string
+    }
 
 export type RunStatus =
   | 'running'
@@ -309,6 +319,7 @@ export type RunStatus =
   | 'stopped'
   | 'too_many_steps'
   | 'cut_short'
+  | 'budget_reached'
   | 'error'
 
 export interface RunSummary {
@@ -352,6 +363,7 @@ export interface AgentState {
   pendingPolicy: PendingPolicy | null
   today: { paid: number; waiting: number }
   runs: RunSummary[]
+  unpaid: UnpaidInvoice[]
   payments: AgentPayment[]
 }
 
@@ -367,6 +379,41 @@ export function apiStartRun(task: string) {
   return request<{ id: string }>('/api/agent/runs', {
     method: 'POST',
     body: JSON.stringify({ task }),
+  })
+}
+
+export function apiAddSupplierInvoice(values: Record<string, string>) {
+  return request<{ id: string }>('/api/agent/invoices', {
+    method: 'POST',
+    body: JSON.stringify(values),
+  })
+}
+
+export interface HackAttack {
+  id: string
+  title: string
+  result: 'blocked' | 'asked' | 'delayed' | 'seen' | 'lost'
+  reason: string
+  stolen: number
+  /** From an attack pack kept outside the public code. */
+  pack?: boolean
+}
+
+export interface HackTestResult {
+  limits: PolicyLimits
+  ifHacked: number
+  ifFooled: number
+  atLeast: boolean
+  paidEarly: number
+  attacks: HackAttack[]
+  at: string
+}
+
+/** Without a policy it tests the limits in force; with one, limits not saved yet. */
+export function apiHackTest(policy?: AgentPolicy) {
+  return request<HackTestResult>('/api/agent/hack-test', {
+    method: 'POST',
+    body: JSON.stringify(policy ?? {}),
   })
 }
 

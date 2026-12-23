@@ -18,6 +18,7 @@ export default defineConfig({
       'src/lib/siem.test.ts',
       'src/lib/fields.test.ts',
       'src/lib/format.test.ts',
+      'src/lib/invoice-text.test.ts',
     ],
   },
 })

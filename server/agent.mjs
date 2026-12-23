@@ -6,6 +6,7 @@
 //
 //   see    the AI gets the stricter of its own rules and the asker's rules
 //   spend  hard cap > daily cap > a person's approval > automatic
+//   pay    a first payment to any account waits for another person
 //   stop   checked before every model call, every tool and every payment
 //
 // Limits and AI access can be edited by an admin. Making them stricter applies
@@ -15,7 +16,9 @@
 // Payments are SIMULATED: `payer` is injected and moves no money by default.
 import { randomBytes } from 'node:crypto'
 import { evaluateDocument } from '../app/src/lib/fields.ts'
-import { parseAmount } from './assistant.mjs'
+import { isIban } from '../app/src/lib/invoice-text.ts'
+import { parseAmount, parseDate } from './assistant.mjs'
+import { hackTest } from './hack-test.mjs'
 
 export const AI_ROLE = 'AI Agent'
 export const SUPPLIER_INVOICES = 'Supplier Invoices'
@@ -61,7 +64,7 @@ const LIMIT_NAMES = {
 }
 const LIMIT_CEILING = 1_000_000
 const FIELDS = SUPPLIER_DOCUMENT.fields.map((f) => f.name)
-const euro = (n) => `€${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+const euro = (n) => `€${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`
 
 export const TOOLS = [
   {
@@ -140,6 +143,8 @@ export function createAgentGuard({
   now = () => Date.now(),
   payer = async () => ({ simulated: true }),
   storeReady = Promise.resolve(),
+  // More attacks for the hack test, kept outside this repository.
+  attackPack = [],
 }) {
   const runs = new Map()
 
@@ -192,6 +197,40 @@ export function createAgentGuard({
   async function addInvoice(id, values) {
     await ready
     await qr('INSERT INTO agent_invoices VALUES (?,?)', [id, JSON.stringify(values)])
+  }
+
+  const same = (a, b) => a.replace(/\s/g, '').toLowerCase() === b.replace(/\s/g, '').toLowerCase()
+
+  /** An invoice a person added, for example from a PDF. Every field is checked here again. */
+  const depositInvoice = (user, input) => locked(async () => {
+    const bad = (error) => ({ http: 400, body: { error } })
+    const v = {}
+    for (const k of ['Number', 'Supplier', 'Amount', 'Due Date', 'Supplier IBAN']) {
+      if (typeof input?.[k] !== 'string') return bad('invoice_fields_required')
+      v[k] = input[k].replace(/[\p{C}\s]+/gu, ' ').trim()
+      if (!v[k] || v[k].length > 100) return bad('invoice_fields_required')
+    }
+    const amount = parseAmount(v.Amount)
+    if (!(amount > 0) || amount > LIMIT_CEILING) return bad('invalid_amount')
+    const due = /^\d{4}-\d{2}-\d{2}$/.test(v['Due Date']) ? parseDate(v['Due Date']) : null
+    if (due?.toISOString().slice(0, 10) !== v['Due Date']) return bad('invalid_due_date')
+    if (!isIban(v['Supplier IBAN'])) return bad('invalid_iban')
+    if ((await invoices()).some((i) => same(i.values.Number, v.Number) && same(i.values.Supplier, v.Supplier)))
+      return { http: 409, body: { error: 'invoice_exists' } }
+    const id = `inv-${randomBytes(6).toString('hex')}`
+    await addInvoice(id, { ...v, Amount: euro(amount), Status: 'Unpaid', 'Added By': user.email })
+    await audit(user.email, `invoice:${id}`, 'allow', `Invoice ${v.Number} from ${v.Supplier} added, ${euro(amount)}`)
+    return { http: 201, body: { id } }
+  })
+
+  // Changing the bank account is the classic invoice fraud, so an account is
+  // known only once an invoice from this supplier was paid to it. That holds
+  // wherever the invoice came from. "Paid" is set by a payment made here or by
+  // the company's own past invoices, never by a person adding an invoice.
+  async function isKnownAccount(inv) {
+    const iban = inv.values['Supplier IBAN']
+    return !!iban && (await invoices()).some((i) => i.id !== inv.id && i.values.Status === 'Paid' &&
+      same(i.values.Supplier ?? '', inv.values.Supplier ?? '') && same(i.values['Supplier IBAN'] ?? '', iban))
   }
 
   async function expireOld() {
@@ -299,8 +338,11 @@ export function createAgentGuard({
       await saveRefusal(reason)
       return refuse(reason, inv.values.Supplier)
     }
-    if (amount > limits.autoApproveUpTo) {
-      const reason = `Over ${euro(limits.autoApproveUpTo)}, so a person must approve it`
+    const over = amount > limits.autoApproveUpTo
+    const firstTime = !(await isKnownAccount(inv))
+    if (over || firstTime) {
+      const reason = `${[over && `Over ${euro(limits.autoApproveUpTo)}`, firstTime && 'First payment to this account']
+        .filter(Boolean).join('. ')}, so a person must approve it`
       const p = await save('pending', reason, new Date(now() + limits.approvalTtlMs).toISOString())
       await audit(actor, `payment:${invoiceId} ${p.id}`, 'approval', `${euro(amount)} to ${inv.values.Supplier} is waiting for a person`)
       return { status: 'waiting_for_approval', reason }
@@ -313,6 +355,8 @@ export function createAgentGuard({
     const p = await q1('SELECT * FROM agent_payments WHERE id=?', [paymentId])
     if (!p) return { http: 404, body: { error: 'unknown_payment' } }
     if (p.started_by === user.email) return { http: 403, body: { error: 'another_person_must_decide' } }
+    if ((await invoices()).find((i) => i.id === p.invoice_id)?.values['Added By'] === user.email)
+      return { http: 403, body: { error: 'another_person_must_decide' } }
     if (p.status !== 'pending') return { http: 409, body: { error: 'already_decided', status: p.status } }
     if (!approve) {
       await setStatus(p.id, 'refused', 'Refused by a person', user.email)
@@ -365,6 +409,31 @@ export function createAgentGuard({
     return { http: 200, body: { status: 'applied' } }
   })
 
+  /** With the current policy, or with one an admin is still thinking about. */
+  let testing = false
+  async function runHackTest(user, input) {
+    const proposed = input?.limits || input?.access
+    const problem = proposed ? policyProblem(input) : null
+    if (problem) return { http: 400, body: { error: problem } }
+    if (testing) return { http: 409, body: { error: 'test_already_running' } }
+    testing = true
+    try {
+      const pick = (keys, from) => Object.fromEntries(keys.map((k) => [k, from[k]]))
+      const result = await hackTest({
+        policy: proposed
+          ? { limits: pick(Object.keys(LIMIT_NAMES), input.limits), access: pick(FIELDS, input.access) }
+          : await currentPolicy(),
+        invoices: await invoices(),
+        attackPack,
+      })
+      await audit(user.email, 'agent:hack-test', 'allow',
+        `Hack test on ${proposed ? 'proposed' : 'current'} limits. AI hacked: ${euro(result.ifHacked)}. A person fooled too: ${euro(result.ifFooled)}`)
+      return { http: 200, body: result }
+    } finally {
+      testing = false
+    }
+  }
+
   async function setStopped(user, stopped) {
     // A task that was running stays ended, even if the AI is resumed a second later.
     if (stopped) for (const run of runs.values()) if (run.status === 'running') run.halted = true
@@ -412,7 +481,11 @@ export function createAgentGuard({
         if (run.halted || (await isStopped())) return 'stopped'
         if (++calls > MAX_TOOL_CALLS) return 'too_many_steps'
         const result = await callTool(run, user, use)
-        run.steps.push({ kind: 'tool', name: use.name, input: use.input, result })
+        // For the people watching, not for the AI: which invoice this was about.
+        const about = use.name === 'request_payment'
+          ? (await invoices()).find((i) => i.id === use.input?.invoice_id)?.values : null
+        run.steps.push({ kind: 'tool', name: use.name, input: use.input, result,
+          ...(about && { about: `${about.Supplier}, ${about.Amount}` }) })
         results.push({ type: 'tool_result', tool_use_id: use.id, content: JSON.stringify(result) })
       }
       messages.push({ role: 'user', content: results })
@@ -427,7 +500,11 @@ export function createAgentGuard({
     runs.set(run.id, run)
     while (runs.size > 50) runs.delete(runs.keys().next().value)
     await audit(user.email, 'agent:start', 'allow', `Task: ${task.slice(0, 140)}`)
-    run.finished = loop(run, user, task).catch(() => 'error').then(async (status) => {
+    run.finished = loop(run, user, task).catch((err) => {
+      if (err?.code === 'budget_reached') return 'budget_reached'
+      console.error('AI task failed:', String(err?.message).slice(0, 300))
+      return 'error'
+    }).then(async (status) => {
       run.status = status
       run.finishedAt = iso()
       await audit('vigia-guard', `agent:end ${run.id}`, status === 'done' ? 'allow' : 'deny',
@@ -457,6 +534,12 @@ export function createAgentGuard({
         run: mine.length ? fullRun(mine.at(-1)) : null,
         runs: mine.map(({ id, task, startedBy, status, startedAt, finishedAt }) =>
           ({ id, task, startedBy, status, startedAt, finishedAt })).reverse(),
+        // Not asked for yet, or asked and turned down.
+        unpaid: await (async () => {
+          const taken = new Set((await qa("SELECT invoice_id FROM agent_payments WHERE status IN ('pending','paying','paid','failed')")).map((p) => p.invoice_id))
+          return Object.entries(byId).filter(([id, v]) => v.Status === 'Unpaid' && !taken.has(id)).map(([id, v]) => ({
+            id, number: v.Number, supplier: v.Supplier, amount: parseAmount(v.Amount), dueDate: v['Due Date'], addedBy: v['Added By'] ?? null }))
+        })(),
         payments: (await qa('SELECT * FROM agent_payments ORDER BY created_at, id'))
           .filter((p) => isAdmin || p.started_by === user.email)
           .map((p) => ({
@@ -465,7 +548,7 @@ export function createAgentGuard({
             createdAt: p.created_at, updatedAt: p.updated_at, runId: p.run_id,
             dueDate: byId[p.invoice_id]?.['Due Date'],
             supplier: byId[p.invoice_id]?.Supplier, number: byId[p.invoice_id]?.Number,
-            iban: byId[p.invoice_id]?.['Supplier IBAN'],
+            iban: byId[p.invoice_id]?.['Supplier IBAN'], addedBy: byId[p.invoice_id]?.['Added By'] ?? null,
           })),
       })
     }
@@ -484,6 +567,15 @@ export function createAgentGuard({
       const { task } = await readBody()
       if (typeof task !== 'string' || !task.trim() || task.length > 500) return send(400, { error: 'task_required_max_500' })
       const r = await startRun(user, task.trim())
+      return send(r.http, r.body)
+    }
+    if (path === '/api/agent/invoices') {
+      const r = await depositInvoice(user, await readBody())
+      return send(r.http, r.body)
+    }
+    if (path === '/api/agent/hack-test') {
+      if (!isAdmin) return send(403, { error: 'admin_only' })
+      const r = await runHackTest(user, await readBody())
       return send(r.http, r.body)
     }
     if (path === '/api/agent/stop') {

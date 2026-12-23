@@ -4,7 +4,7 @@ import { csvLine, errorText, minutesLeft, money, when } from './format'
 describe('format', () => {
   it('writes amounts and times', () => {
     expect(money(5000)).toBe('€5,000')
-    expect(money(12.5)).toBe('€12.5')
+    expect(money(12.5)).toBe('€12.50')
     const now = new Date(2026, 11, 23, 15, 0)
     expect(when(new Date(2026, 11, 23, 9, 5).toISOString(), now)).toBe('09:05')
     expect(when(new Date(2026, 11, 22, 9, 5).toISOString(), now)).toBe(

@@ -3,6 +3,7 @@ import { type PaymentStatus } from '@/lib/api'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PaymentSheet } from './payment-sheet'
 import { PaymentsTable } from './payments-table'
+import { AddSupplierInvoice, UnpaidInvoices } from './supplier-invoices'
 import { AgentLoaded, Empty, Page, Panel } from './ui'
 
 const FILTERS: [string, PaymentStatus[] | null][] = [
@@ -19,6 +20,7 @@ export function Payments() {
     <Page
       title='Payments'
       intro='Every payment the AI has asked for, and what happened to it.'
+      actions={<AddSupplierInvoice />}
     >
       <AgentLoaded>
         {(state) => {
@@ -29,7 +31,7 @@ export function Payments() {
             .filter((p) => !wanted || wanted.includes(p.status))
             .reverse()
           return (
-            <div className='space-y-3'>
+            <div className='space-y-4'>
               <Tabs value={filter} onValueChange={setFilter}>
                 <TabsList>
                   {FILTERS.map(([name, s]) => (
@@ -49,6 +51,7 @@ export function Payments() {
                   <Empty>No payments here.</Empty>
                 )}
               </Panel>
+              <UnpaidInvoices invoices={state.unpaid} />
               <PaymentSheet
                 state={state}
                 payment={state.payments.find((p) => p.id === open)}

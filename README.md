@@ -33,7 +33,8 @@ masked view the server hands it.
   or `PUT /api/rules`; changes apply immediately and are logged (old value →
   new value).
 - **Spending limits for AI agents** — small payments go through, larger ones
-  wait for a person, and nothing passes the fixed limits. Loosening a limit
+  wait for a person, and nothing passes the fixed limits. The first payment to
+  any bank account always waits, even a small one. Loosening a limit
   needs a second admin. One button stops the AI.
 - **Default deny** — any role / document / field combination without an
   explicit rule is refused.
@@ -61,9 +62,12 @@ masked view the server hands it.
 | Hash-chained audit log + chain verification | **Real** — server-side |
 | SIEM ingestion, detections, alert queue | **Real** — server-side |
 | AI agent guard: masked reads, spending limits, approvals, stop button | **Real** — server-side, tested. Only on when a model is connected, as in `demo/` |
-| The AI model and the bank used by the agent guard | **Simulated** — a scripted model, and payments that move no money |
+| The AI model used by the agent guard | **Simulated by default** — a scripted model. Claude can be connected in the demo (`demo/README.md`); tested against a stand-in, not yet with the paid service |
+| The bank used by the agent guard | **Simulated** — payments move no money |
 | Dashboard | **Real** — every page shows server data; with no server it says so and shows nothing |
-| PDF upload / OCR, real LLM, multi-tenancy, client-side encryption | **Not yet** |
+| Hack test: attacks a private copy of the company's own rules, assuming the AI is already hacked, and answers in euros | **Real** — runs the same guard code in memory. It covers nine known attacks, not every possible one, and VIGIA tests itself: it is not an outside audit. More attacks can be loaded from a private file (`demo/README.md`) |
+| Reading a supplier invoice from a PDF | **Real** — text PDFs in English or French, read inside the browser and never uploaded. A person checks the fields before they are saved |
+| Scanned PDFs (OCR), multi-tenancy, client-side encryption | **Not yet** |
 
 The local assistant is **not** a language model. It recognises a handful of
 accounting intents in English (unpaid invoices, days overdue, totals by
@@ -264,7 +268,8 @@ unit tests + build and a Docker build + container smoke test.
 - **Deterministic assistant** — no LLM and no free-form understanding, only
   a few predefined English intents. No data is sent to any third party.
 - **Structured deposits** — invoice fields are entered through a form or
-  loaded from the fictional seed set. No PDF upload or OCR yet.
+  loaded from the fictional seed set. A supplier invoice can also be read
+  from a text PDF; amounts must be in euros. Scans (OCR) are not read yet.
 - **No multi-tenant isolation** — one organisation per instance.
 - **Audit chain** — the SHA-256 chain detects an edit or a deletion in the
   middle. It does not detect that the newest entries were cut off, or that

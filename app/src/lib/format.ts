@@ -5,7 +5,7 @@ export const ADMIN_ROLES = ['Super Admin', 'Admin']
 export const AGENT_ROLES = [...ADMIN_ROLES, 'Accountant']
 
 export const money = (n: number) =>
-  `€${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+  `€${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`
 
 export type Tone = 'good' | 'wait' | 'bad' | 'plain'
 
@@ -24,6 +24,7 @@ export const RUN_LABEL: Record<RunStatus, [string, Tone]> = {
   done: ['Finished', 'good'],
   stopped: ['Stopped', 'bad'],
   too_many_steps: ['Ended: too many steps', 'bad'],
+  budget_reached: ['Ended: AI budget reached', 'bad'],
   cut_short: ['Ended: answer cut short', 'bad'],
   error: ['Ended: AI unavailable', 'bad'],
 }
@@ -68,13 +69,20 @@ const ERRORS: Record<string, string> = {
   already_running: 'The AI is already working on a task.',
   already_decided: 'Someone already decided this one.',
   another_person_must_decide:
-    'You asked for this, so another admin has to decide.',
+    'You asked for this or added the invoice, so another admin has to decide.',
+  invoice_fields_required: 'Fill in every field.',
+  invalid_amount: 'Write the amount like 1,240.50, in euros.',
+  invalid_due_date: 'Choose a real due date.',
+  invalid_iban: 'This account number is not valid. Check each character.',
+  invoice_exists: 'This supplier invoice is already here.',
   admin_only: 'Only an admin can do this.',
   change_already_waiting:
     'Another change is waiting. Confirm or drop it first.',
   limits_out_of_order:
     'The limits must go up in order: automatic, per payment, per day.',
   invalid_limit: 'Use whole amounts between 0 and 1,000,000.',
+  test_already_running:
+    'A hack test is already running. Try again in a moment.',
   unknown_change: 'This change was already handled.',
   email_exists: 'Someone with this email already has an account.',
   email_and_password_min_12_required:

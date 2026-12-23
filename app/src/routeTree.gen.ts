@@ -22,6 +22,7 @@ import { Route as AuthenticatedAgentRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedAlertsRouteImport } from './routes/_authenticated/alerts'
 import { Route as AuthenticatedAssistantRouteImport } from './routes/_authenticated/assistant'
 import { Route as AuthenticatedDocumentsRouteImport } from './routes/_authenticated/documents'
+import { Route as AuthenticatedHackTestRouteImport } from './routes/_authenticated/hack-test'
 import { Route as AuthenticatedLimitsRouteImport } from './routes/_authenticated/limits'
 import { Route as AuthenticatedPaymentsRouteImport } from './routes/_authenticated/payments'
 import { Route as AuthenticatedPeopleRouteImport } from './routes/_authenticated/people'
@@ -91,6 +92,11 @@ const AuthenticatedDocumentsRoute = AuthenticatedDocumentsRouteImport.update({
   path: '/documents',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedHackTestRoute = AuthenticatedHackTestRouteImport.update({
+  id: '/hack-test',
+  path: '/hack-test',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedLimitsRoute = AuthenticatedLimitsRouteImport.update({
   id: '/limits',
   path: '/limits',
@@ -125,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/alerts': typeof AuthenticatedAlertsRoute
   '/assistant': typeof AuthenticatedAssistantRoute
   '/documents': typeof AuthenticatedDocumentsRoute
+  '/hack-test': typeof AuthenticatedHackTestRoute
   '/limits': typeof AuthenticatedLimitsRoute
   '/payments': typeof AuthenticatedPaymentsRoute
   '/people': typeof AuthenticatedPeopleRoute
@@ -142,6 +149,7 @@ export interface FileRoutesByTo {
   '/alerts': typeof AuthenticatedAlertsRoute
   '/assistant': typeof AuthenticatedAssistantRoute
   '/documents': typeof AuthenticatedDocumentsRoute
+  '/hack-test': typeof AuthenticatedHackTestRoute
   '/limits': typeof AuthenticatedLimitsRoute
   '/payments': typeof AuthenticatedPaymentsRoute
   '/people': typeof AuthenticatedPeopleRoute
@@ -162,6 +170,7 @@ export interface FileRoutesById {
   '/_authenticated/alerts': typeof AuthenticatedAlertsRoute
   '/_authenticated/assistant': typeof AuthenticatedAssistantRoute
   '/_authenticated/documents': typeof AuthenticatedDocumentsRoute
+  '/_authenticated/hack-test': typeof AuthenticatedHackTestRoute
   '/_authenticated/limits': typeof AuthenticatedLimitsRoute
   '/_authenticated/payments': typeof AuthenticatedPaymentsRoute
   '/_authenticated/people': typeof AuthenticatedPeopleRoute
@@ -183,6 +192,7 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/assistant'
     | '/documents'
+    | '/hack-test'
     | '/limits'
     | '/payments'
     | '/people'
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/assistant'
     | '/documents'
+    | '/hack-test'
     | '/limits'
     | '/payments'
     | '/people'
@@ -219,6 +230,7 @@ export interface FileRouteTypes {
     | '/_authenticated/alerts'
     | '/_authenticated/assistant'
     | '/_authenticated/documents'
+    | '/_authenticated/hack-test'
     | '/_authenticated/limits'
     | '/_authenticated/payments'
     | '/_authenticated/people'
@@ -329,6 +341,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDocumentsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/hack-test': {
+      id: '/_authenticated/hack-test'
+      path: '/hack-test'
+      fullPath: '/hack-test'
+      preLoaderRoute: typeof AuthenticatedHackTestRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/limits': {
       id: '/_authenticated/limits'
       path: '/limits'
@@ -366,6 +385,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAlertsRoute: typeof AuthenticatedAlertsRoute
   AuthenticatedAssistantRoute: typeof AuthenticatedAssistantRoute
   AuthenticatedDocumentsRoute: typeof AuthenticatedDocumentsRoute
+  AuthenticatedHackTestRoute: typeof AuthenticatedHackTestRoute
   AuthenticatedLimitsRoute: typeof AuthenticatedLimitsRoute
   AuthenticatedPaymentsRoute: typeof AuthenticatedPaymentsRoute
   AuthenticatedPeopleRoute: typeof AuthenticatedPeopleRoute
@@ -379,6 +399,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAlertsRoute: AuthenticatedAlertsRoute,
   AuthenticatedAssistantRoute: AuthenticatedAssistantRoute,
   AuthenticatedDocumentsRoute: AuthenticatedDocumentsRoute,
+  AuthenticatedHackTestRoute: AuthenticatedHackTestRoute,
   AuthenticatedLimitsRoute: AuthenticatedLimitsRoute,
   AuthenticatedPaymentsRoute: AuthenticatedPaymentsRoute,
   AuthenticatedPeopleRoute: AuthenticatedPeopleRoute,

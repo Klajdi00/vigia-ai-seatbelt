@@ -12,6 +12,7 @@
     "node": ">=24"
   },
   "optionalDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "pg": "^8.13.0"
   }
 }

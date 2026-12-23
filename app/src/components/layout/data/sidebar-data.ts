@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   ListChecks,
   ScrollText,
+  ShieldAlert,
   SlidersHorizontal,
   TableProperties,
   TriangleAlert,
@@ -31,11 +32,13 @@ const groups: (NavGroup & { roles?: Record<string, string[]> })[] = [
     title: 'Control',
     roles: {
       '/limits': AGENT_ROLES,
+      '/hack-test': ADMIN_ROLES,
       '/record': ADMIN_ROLES,
       '/people': ADMIN_ROLES,
     },
     items: [
       { title: 'AI limits', url: '/limits', icon: SlidersHorizontal },
+      { title: 'Hack test', url: '/hack-test', icon: ShieldAlert },
       { title: 'Access by role', url: '/access', icon: TableProperties },
       { title: 'Alerts', url: '/alerts', icon: TriangleAlert },
       { title: 'Record', url: '/record', icon: ScrollText },

@@ -49,10 +49,13 @@ export function PaymentSheet({
       ? 'An admin has to decide this one.'
       : p.startedBy === email
         ? 'You asked for this payment, so another admin has to decide.'
-        : state.stopped
-          ? 'The AI is stopped. You can refuse, but not approve.'
-          : ''
-  const cannotRefuse = !isAdmin || p?.startedBy === email
+        : p.addedBy === email
+          ? 'You added this invoice, so another admin has to decide.'
+          : state.stopped
+            ? 'The AI is stopped. You can refuse, but not approve.'
+            : ''
+  const cannotRefuse =
+    !isAdmin || p?.startedBy === email || p?.addedBy === email
 
   return (
     <Sheet open={!!p} onOpenChange={(open) => !open && onClose()}>
@@ -77,6 +80,7 @@ export function PaymentSheet({
                   {p.iban && <span className='font-mono'>{p.iban}</span>}
                 </Row>
                 <Row label='Due'>{day(p.dueDate)}</Row>
+                <Row label='Invoice added by'>{p.addedBy}</Row>
                 <Row label='Asked by'>{p.startedBy}</Row>
                 <Row label='Asked at'>{when(p.createdAt)}</Row>
                 <Row label='Decided by'>{p.decidedBy}</Row>

@@ -138,6 +138,7 @@ function Step({ step }: { step: AgentStep }) {
       <span className='font-medium'>
         <Status label={label} tone={tone} />
       </span>
+      {step.about && <span>{step.about}</span>}
       <span className='text-muted-foreground'>{result.reason}</span>
     </p>
   )

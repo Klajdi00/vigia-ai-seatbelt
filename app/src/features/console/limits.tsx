@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import {
   apiDecidePolicy,
+  apiHackTest,
   apiPutPolicy,
   type AccessEffect,
+  type AgentPolicy,
   type AgentState,
   type PendingPolicy,
   type PolicyLimits,
@@ -19,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { HackFigures } from './hack-test'
 import { AgentLoaded, Effect, Page, Panel } from './ui'
 
 const FIELDS: [keyof PolicyLimits, string, string][] = [
@@ -107,6 +110,18 @@ function Form({ state }: { state: AgentState }) {
         ? 'Sent to a second admin'
         : 'Nothing changed'
   )
+  // The figures disappear as soon as a limit changes: they'd be about old limits.
+  const [tested, setTested] = useState('')
+  const test = useAction(apiHackTest, () => {
+    setTested(JSON.stringify(draft))
+    return undefined
+  })
+  const policy = (): AgentPolicy => ({
+    limits: Object.fromEntries(
+      FIELDS.map(([k]) => [k, Number(draft.limits[k] || NaN)])
+    ) as unknown as PolicyLimits,
+    access: draft.access,
+  })
   const locked = !isAdmin || !!state.pendingPolicy
   const changed = JSON.stringify(draft) !== JSON.stringify(start)
   return (
@@ -114,15 +129,25 @@ function Form({ state }: { state: AgentState }) {
       className='space-y-6'
       onSubmit={(e) => {
         e.preventDefault()
-        save.mutate({
-          limits: Object.fromEntries(
-            FIELDS.map(([k]) => [k, Number(draft.limits[k] || NaN)])
-          ) as unknown as PolicyLimits,
-          access: draft.access,
-        })
+        save.mutate(policy())
       }}
     >
-      <Panel title='Spending'>
+      <Panel
+        title='Spending'
+        side={
+          !locked && (
+            <Button
+              type='button'
+              size='sm'
+              variant='outline'
+              disabled={test.isPending}
+              onClick={() => test.mutate(policy())}
+            >
+              Test these limits
+            </Button>
+          )
+        }
+      >
         <div className='divide-y'>
           {FIELDS.map(([k, label, help]) => (
             <div
@@ -167,6 +192,12 @@ function Form({ state }: { state: AgentState }) {
           ))}
         </div>
       </Panel>
+
+      {test.data && tested === JSON.stringify(draft) && (
+        <Panel title='Hack test with these limits' side='Nothing is saved'>
+          <HackFigures result={test.data} />
+        </Panel>
+      )}
 
       <Panel title='What the AI sees on a supplier invoice'>
         <div className='divide-y'>
@@ -213,7 +244,7 @@ function Form({ state }: { state: AgentState }) {
       </Panel>
 
       {!locked && (
-        <div className='flex gap-2'>
+        <div className='flex flex-wrap gap-2'>
           <Button type='submit' disabled={!changed || save.isPending}>
             Save changes
           </Button>
