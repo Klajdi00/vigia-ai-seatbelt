@@ -1,0 +1,67 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node --test "server/test/*.test.mjs"
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: vigia
+          POSTGRES_PASSWORD: vigia
+          POSTGRES_DB: vigia
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U vigia"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Install pg driver
+        working-directory: server
+        run: npm install --no-audit --no-fund
+      - name: Smoke test against Postgres 16
+        env:
+          DATABASE_URL: postgres://vigia:vigia@localhost:5432/vigia
+        run: node server/test/pg-smoke.mjs
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:unit
+      - run: pnpm build
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t vigia-api .
+      - name: Smoke test container
+        run: |
+          docker run -d --name vigia -p 8787:8787 -e VIGIA_SECURE_COOKIES=0 vigia-api
+          for i in $(seq 1 30); do curl -fs localhost:8787/api/health && break || sleep 1; done
+          curl -fs localhost:8787/api/health
+          curl -fs -X POST localhost:8787/api/auth/bootstrap -H 'content-type: application/json' -d '{"email":"admin@ci.test","password":"long-password-1"}'
+          docker logs vigia

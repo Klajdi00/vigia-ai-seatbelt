@@ -1,0 +1,17 @@
+{
+  "name": "vigia-server",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "VIGIA backend \u2014 auth+MFA TOTP+SSO OIDC, server-side field masking, SIEM, hash-chained audit (Node 24, SQLite default, Postgres optional)",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "optionalDependencies": {
+    "pg": "^8.13.0"
+  }
+}

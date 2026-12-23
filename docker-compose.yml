@@ -1,0 +1,43 @@
+services:
+  vigia-api:
+    build: .
+    ports: ["8787:8787"]
+    environment:
+      PORT: "8787"
+      VIGIA_DB: /data/vigia.sqlite
+      VIGIA_SECURE_COOKIES: "0" # 1 only behind HTTPS
+      # VIGIA_SECRET_KEY: "<64 hex chars>" # encrypts MFA secrets at rest
+      # OIDC_ISSUER: https://login.microsoftonline.com/<tenant>/v2.0
+      # OIDC_CLIENT_ID: ""
+      # OIDC_CLIENT_SECRET: ""
+      # OIDC_REDIRECT_URI: https://vigia.example.com/api/auth/oidc/callback
+      # OIDC_DEFAULT_ROLE: "Customer Service"
+      # OIDC_ALLOWED_DOMAIN: company.com
+    volumes: [vigia-data:/data]
+    restart: unless-stopped
+  # Postgres profile: docker compose --profile postgres up --build
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment: { POSTGRES_USER: vigia, POSTGRES_PASSWORD: vigia, POSTGRES_DB: vigia }
+    volumes: [vigia-pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vigia"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+  vigia-api-pg:
+    build: .
+    profiles: ["postgres"]
+    ports: ["8788:8787"]
+    environment:
+      PORT: "8787"
+      DATABASE_URL: postgres://vigia:vigia@postgres:5432/vigia
+      VIGIA_SECURE_COOKIES: "0"
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+volumes:
+  vigia-data:
+  vigia-pg:
