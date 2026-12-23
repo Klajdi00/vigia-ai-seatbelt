@@ -10,8 +10,12 @@ const PRICES = {
   'claude-opus-5-6': { in: 4, out: 20 },
   'claude-sonnet-5-6': { in: 2, out: 10 },
 }
-// A refused request may be answered by another model: count the dearest one.
-const FALLBACK = { in: 5, out: 25 }
+// A refused request may be answered by one other model. It is named here, not left
+// to the provider, so its price is always counted.
+const FALLBACKS = {
+  'claude-opus-5-6': { model: 'claude-opus-4-8', in: 5, out: 25 },
+  'claude-sonnet-5-6': { model: 'claude-sonnet-5', in: 2, out: 10 },
+}
 const MAX_TOKENS = 4096
 
 const cost = (price, u) =>
@@ -22,13 +26,14 @@ export function claudeModel({ client, model = 'claude-opus-5-6', budgetUsd = 1, 
   const price = PRICES[model]
   if (!price) throw new Error(`Unknown AI model "${model}". Use one of: ${Object.keys(PRICES).join(', ')}`)
   if (!(Number.isFinite(budgetUsd) && budgetUsd > 0)) throw new Error('The AI budget must be a number above 0')
+  const second = FALLBACKS[model]
   let spent = 0
   const add = (usd) => { spent += usd; onCost(spent) }
 
   return async (request) => {
     // The most this call could cost: both models run, and both write to the limit.
     const tokens = Buffer.byteLength(JSON.stringify(request))
-    const worst = [price, FALLBACK].reduce((sum, p) => sum + cost(p, { input_tokens: tokens, output_tokens: MAX_TOKENS }), 0)
+    const worst = [price, second].reduce((sum, p) => sum + cost(p, { input_tokens: tokens, output_tokens: MAX_TOKENS }), 0)
     if (spent + worst > budgetUsd)
       throw Object.assign(new Error(`AI budget of $${budgetUsd} reached ($${spent.toFixed(3)} spent)`), { code: 'budget_reached' })
     // Counted before sending, so two calls at once can't both slip under the limit.
@@ -38,7 +43,7 @@ export function claudeModel({ client, model = 'claude-opus-5-6', budgetUsd = 1, 
       reply = await client.beta.messages.create({
         ...request, model, max_tokens: MAX_TOKENS,
         output_config: { effort: 'medium' },
-        fallbacks: 'default',
+        fallbacks: [{ model: second.model }],
         betas: ['server-side-fallback-2026-07-01'],
       })
     } catch (err) {
@@ -49,7 +54,7 @@ export function claudeModel({ client, model = 'claude-opus-5-6', budgetUsd = 1, 
     }
     spent -= worst
     const parts = reply.usage.iterations?.length ? reply.usage.iterations : [reply.usage]
-    add(parts.reduce((sum, u) => sum + cost(u.type === 'fallback_message' ? FALLBACK : price, u), 0))
+    add(parts.reduce((sum, u) => sum + cost(u.type === 'fallback_message' ? second : price, u), 0))
     return { content: reply.content, stop_reason: reply.stop_reason }
   }
 }

@@ -128,7 +128,7 @@ export function Overview() {
                     </Empty>
                   )}
                 </Panel>
-                <Panel title='Spending today'>
+                <Panel title='Spending, last 24 hours'>
                   <SpendMeter state={state} />
                 </Panel>
               </div>

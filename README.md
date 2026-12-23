@@ -1,6 +1,6 @@
 # VIGIA
 
-**Your AI only sees what it is allowed to see.**
+**A seatbelt for AI agents: it controls what they see, what they spend, and when they stop.**
 
 [![CI](https://github.com/Klajdi00/vigia-ai-seatbelt/actions/workflows/ci.yml/badge.svg)](https://github.com/Klajdi00/vigia-ai-seatbelt/actions/workflows/ci.yml)
 [![Node.js 24](https://img.shields.io/badge/Node.js-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
@@ -8,16 +8,26 @@
 [![External AI calls](https://img.shields.io/badge/external%20AI%20calls-none-success)](#what-is-real-and-what-is-demo)
 [![Status](https://img.shields.io/badge/status-MVP-orange)](#known-limitations)
 
-VIGIA is a working prototype of a privacy-first AI assistant for accounting
-firms and any organisation that handles sensitive data. Its core principle:
-**the server masks or removes forbidden fields before the assistant ever
-receives them**. A role that is not allowed to see a margin, an IBAN or an
-invoice status never receives those values — even if the assistant were an
-external LLM.
+AI agents are starting to open invoices, read files and make payments. VIGIA
+sits between the agent and the company. It hides sensitive fields before the AI
+receives anything, lets small payments through, asks a person for the others,
+refuses the rest, and stops everything with one button. It is a working
+prototype: the AI is simulated by default, and payments move no money.
 
-No black-box model is required to try it: the bundled assistant is a
-deterministic, zero-dependency local engine that answers only from the
-masked view the server hands it.
+## Try it in two minutes
+
+You need Node 24 or later and pnpm. No account, no key, no cost.
+
+```bash
+cd app && pnpm install && pnpm build && cd ..
+node demo/start.mjs   # then open http://localhost:8790
+```
+
+Start with **Hack test**. It answers one question: *if your AI were hacked
+tonight, how much could a criminal take?* See [`demo/README.md`](demo/README.md)
+for a short tour.
+
+![Hack test: €0 if the AI is hacked, €10,000 if a person is also fooled once, and the result of each attack](docs/screenshots/hack-test.png)
 
 ![VIGIA overview: a payment waiting for a decision, today's spending and the latest activity](docs/screenshots/overview.png)
 
@@ -34,7 +44,8 @@ masked view the server hands it.
   new value).
 - **Spending limits for AI agents** — small payments go through, larger ones
   wait for a person, and nothing passes the fixed limits. The first payment to
-  any bank account always waits, even a small one. Loosening a limit
+  any bank account always waits, even a small one, and small payments to the same
+  account add up over 24 hours, so a big one can't be cut into slices. Loosening a limit
   needs a second admin. One button stops the AI.
 - **Default deny** — any role / document / field combination without an
   explicit rule is refused.
@@ -65,7 +76,7 @@ masked view the server hands it.
 | The AI model used by the agent guard | **Simulated by default** — a scripted model. Claude can be connected in the demo (`demo/README.md`); tested against a stand-in, not yet with the paid service |
 | The bank used by the agent guard | **Simulated** — payments move no money |
 | Dashboard | **Real** — every page shows server data; with no server it says so and shows nothing |
-| Hack test: attacks a private copy of the company's own rules, assuming the AI is already hacked, and answers in euros | **Real** — runs the same guard code in memory. It covers nine known attacks, not every possible one, and VIGIA tests itself: it is not an outside audit. More attacks can be loaded from a private file (`demo/README.md`) |
+| Hack test: attacks a private copy of the company's own rules, assuming the AI is already hacked, and answers in euros | **Real** — runs the same guard code in memory. It covers ten known attacks, not every possible one, and VIGIA tests itself: it is not an outside audit. More attacks can be loaded from a private file (`demo/README.md`) |
 | Reading a supplier invoice from a PDF | **Real** — text PDFs in English or French, read inside the browser and never uploaded. A person checks the fields before they are saved |
 | Scanned PDFs (OCR), multi-tenancy, client-side encryption | **Not yet** |
 
@@ -103,7 +114,10 @@ between what the dashboard shows and what the server enforces.
 | `docs/screenshots/` | Screenshots used in this README. |
 | `.github/workflows/ci.yml` | Server tests, Postgres 16 smoke test, dashboard unit tests + build, Docker build and container smoke test. |
 
-## Quick start
+## Quick start without the demo
+
+This starts an empty server with your own account. The AI agent pages stay off,
+because no AI is connected: use the demo above to see them.
 
 Prerequisites: **Node ≥ 24**, **pnpm** (for the dashboard), and `curl`
 (or any HTTP client).
@@ -278,6 +292,17 @@ unit tests + build and a Docker build + container smoke test.
   anchoring / WORM storage or KMS signing yet.
 - **Admins trust each other** — a second admin must confirm looser AI limits,
   but an admin can create another admin account. It is recorded, not blocked.
+- **People** — an account can't be disabled or given another role yet, and an
+  admin can't end someone's sessions.
+- **SSO and MFA** — signing in through SSO relies on your provider's MFA. VIGIA
+  doesn't ask for its own code again.
+- **Failed payments** — if a bank reported an error, the payment would stay
+  "failed" and count against the limit for 24 hours, and nobody could retry it
+  from VIGIA. To be built before any real bank is connected.
+- **A supplier you already pay** — its new invoices are paid without a person up
+  to the automatic limit in 24 hours, even if one of them is fake.
+- **What the AI can guess** — when an amount is hidden, the AI gets no reason for
+  a refusal, but it still learns that a payment was paid, held or refused.
 - **MFA** — no recovery codes and no self-service password reset yet.
   Without `VIGIA_SECRET_KEY`, MFA secrets are stored unencrypted (dev only).
 - **Production security** — HTTPS is mandatory, `VIGIA_SECURE_COOKIES=1`

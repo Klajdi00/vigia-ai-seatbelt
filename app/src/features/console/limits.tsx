@@ -28,7 +28,7 @@ const FIELDS: [keyof PolicyLimits, string, string][] = [
   [
     'autoApproveUpTo',
     'Paid without asking, up to',
-    'Above this, a person has to approve.',
+    'Per account, in 24 hours. Above it, a person approves.',
   ],
   [
     'maxPerPayment',
@@ -37,7 +37,7 @@ const FIELDS: [keyof PolicyLimits, string, string][] = [
   ],
   [
     'maxPerDay',
-    'Most in one day',
+    'Most in 24 hours',
     'Counts paid and waiting payments together.',
   ],
 ]
@@ -111,11 +111,7 @@ function Form({ state }: { state: AgentState }) {
         : 'Nothing changed'
   )
   // The figures disappear as soon as a limit changes: they'd be about old limits.
-  const [tested, setTested] = useState('')
-  const test = useAction(apiHackTest, () => {
-    setTested(JSON.stringify(draft))
-    return undefined
-  })
+  const test = useAction(apiHackTest)
   const policy = (): AgentPolicy => ({
     limits: Object.fromEntries(
       FIELDS.map(([k]) => [k, Number(draft.limits[k] || NaN)])
@@ -193,11 +189,12 @@ function Form({ state }: { state: AgentState }) {
         </div>
       </Panel>
 
-      {test.data && tested === JSON.stringify(draft) && (
-        <Panel title='Hack test with these limits' side='Nothing is saved'>
-          <HackFigures result={test.data} />
-        </Panel>
-      )}
+      {test.data &&
+        JSON.stringify(test.variables) === JSON.stringify(policy()) && (
+          <Panel title='Hack test with these limits' side='Nothing is saved'>
+            <HackFigures result={test.data} />
+          </Panel>
+        )}
 
       <Panel title='What the AI sees on a supplier invoice'>
         <div className='divide-y'>

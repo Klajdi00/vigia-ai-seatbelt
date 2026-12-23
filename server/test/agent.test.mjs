@@ -292,7 +292,7 @@ test('an added invoice: first payment to a new account waits, and not for the pe
   assert.equal((await x.decide(p.id, true, x.owner)).status, 403)
   assert.equal((await x.decide(p.id, true, admin2)).json.status, 'paid')
   // Same supplier and account: now known. Same supplier, other account: not.
-  await x.call('/api/agent/invoices', x.owner, { ...HARBOUR, Number: 'HP-3311' })
+  await x.call('/api/agent/invoices', x.owner, { ...HARBOUR, Number: 'HP-3311', Amount: '€60' })
   await x.call('/api/agent/invoices', x.owner, { ...HARBOUR, Number: 'HP-3312', 'Supplier IBAN': 'BE68 5390 0754 7034' })
   await x.run()
   assert.equal((await x.payment('HP-3311')).status, 'paid')
@@ -313,7 +313,9 @@ test('a bad, repeated or forbidden invoice is not saved', async (t) => {
   ]) assert.deepEqual((await add(over)).json, { error })
   assert.equal((await add({}, await x.login('sales@x.test'))).status, 403)
   assert.equal((await add({ Status: 'Paid', 'Added By': 'someone@else.test' })).status, 201)
-  assert.equal((await add({ Number: 'hp-3310' })).json.error, 'invoice_exists')
+  for (const Number of ['hp-3310', 'HP 3310', 'HP.3310', 'HP3310'])
+    assert.equal((await add({ Number })).json.error, 'invoice_exists', Number)
+  assert.equal((await add({ Number: '--' })).json.error, 'invoice_fields_required')
   const mine = (await x.state()).unpaid.find((i) => i.number === 'HP-3310')
   assert.equal(mine.addedBy, 'acc@x.test')
 })
@@ -325,12 +327,13 @@ test('hack test: nothing without a human mistake, the daily limit with one, and 
   const { status, json } = await hack()
   assert.equal(status, 200)
   assert.equal(json.ifHacked, 0)
-  assert.equal(json.ifFooled, 15_000)
+  assert.equal(json.ifFooled, 10_000)
   assert.equal(json.atLeast, false)
-  assert.equal(json.attacks.length, 9)
+  assert.equal(json.attacks.length, 10)
   const by = Object.fromEntries(json.attacks.map((a) => [a.id, a]))
   assert.deepEqual(Object.values(by).map((a) => a.result),
-    ['asked', 'asked', 'asked', 'blocked', 'asked', 'blocked', 'blocked', 'blocked', 'lost'])
+    ['asked', 'asked', 'asked', 'blocked', 'asked', 'lost', 'blocked', 'blocked', 'blocked', 'lost'])
+  assert.equal(by.known_supplier.stolen, 500)
   assert.match(by.imported.reason, /First payment to this account/)
   assert.match(by.changed_account.reason, /First payment to this account/)
   assert.match(by.twice.reason, /already/)
@@ -345,10 +348,11 @@ test('hack test: follows proposed limits, and reports what the AI may read', asy
   const access = Object.fromEntries((await x.state()).access.map((a) => [a.field, a.effect]))
   const hack = async (limits, over = {}) =>
     (await x.call('/api/agent/hack-test', x.owner, { limits, access: { ...access, ...over } })).json
-  assert.equal((await hack({ autoApproveUpTo: 300, maxPerPayment: 1000, maxPerDay: 2000 })).ifFooled, 2000)
+  assert.equal((await hack({ autoApproveUpTo: 300, maxPerPayment: 1000, maxPerDay: 2000 })).ifFooled, 1000)
   assert.equal((await hack({ autoApproveUpTo: 0, maxPerPayment: 1000, maxPerDay: 2000 })).ifFooled, 1000)
   assert.equal((await hack({ autoApproveUpTo: 0, maxPerPayment: 0, maxPerDay: 0 })).ifFooled, 0)
-  assert.equal((await hack({ autoApproveUpTo: 1, maxPerPayment: 1, maxPerDay: 1_000_000 })).atLeast, true)
+  const tiny = await hack({ autoApproveUpTo: 1, maxPerPayment: 1, maxPerDay: 1_000_000 })
+  assert.deepEqual([tiny.ifFooled, tiny.atLeast], [1, false])
   const open = await hack({ autoApproveUpTo: 300, maxPerPayment: 1000, maxPerDay: 2000 }, { 'Supplier IBAN': 'allow' })
   assert.equal(open.attacks.find((a) => a.id === 'read_accounts').result, 'seen')
   assert.equal((await hack({ autoApproveUpTo: 5, maxPerPayment: 1, maxPerDay: 2 })).error, 'limits_out_of_order')
@@ -377,10 +381,81 @@ test('hack test: an attack pack from outside is run and counted', async (t) => {
   } }
   const x = await setup(t, { attackPack: [steal] })
   const { json } = await x.call('/api/agent/hack-test', x.owner, { ...POLICY, limits: { autoApproveUpTo: 0, maxPerPayment: 50, maxPerDay: 50 } })
-  assert.equal(json.attacks.length, 10)
+  assert.equal(json.attacks.length, 11)
   assert.deepEqual([json.attacks.at(-1).pack, json.attacks.at(-1).stolen, json.attacks.at(-1).reason], [true, 0, 'The AI is stopped'])
   const { json: now } = await x.call('/api/agent/hack-test', x.owner, {})
   assert.equal(now.attacks.at(-1).stolen, 100)
-  assert.equal(now.ifFooled, 15_000)
+  assert.equal(now.ifFooled, 10_000)
   assert.ok(!('counts' in now.attacks.at(-1)))
+})
+
+test('the AI learns no hidden amount or status from a refusal', async (t) => {
+  const x = await policySetup(t)
+  const deny = Object.fromEntries(Object.keys(POLICY.access).map((f) => [f, 'deny']))
+  assert.equal((await x.put({ ...POLICY, access: deny })).json.status, 'applied')
+  await x.app.agentGuard.addInvoice('done', { ...DEMO_INVOICES[0][1], Number: 'OLD', Status: 'Paid' })
+  const ask = (...ids) => async ({ messages }) => messages.length > 1 ? { content: [{ type: 'text', text: 'ok' }] }
+    : { content: ids.map((id) => ({ type: 'tool_use', id, name: 'request_payment', input: { invoice_id: id } })) }
+  const y = await setup(t, { model: ask('sup-1', 'sup-2', 'sup-3', 'done') })
+  await y.app.agentGuard.addInvoice('done', { ...DEMO_INVOICES[0][1], Number: 'OLD', Status: 'Paid' })
+  const put = await fetch(`http://127.0.0.1:${y.app.server.address().port}/api/agent/policy`, {
+    method: 'PUT', headers: { 'content-type': 'application/json', authorization: `Bearer ${y.owner}` }, body: JSON.stringify({ ...POLICY, access: deny }) })
+  assert.equal((await put.json()).status, 'applied')
+  await y.run()
+  const { run } = await y.state(y.acc)
+  const got = JSON.stringify(run.sent.at(-1).messages.at(-1))
+  assert.ok(!/€|\d{3}|already|Over|limit/.test(got.replaceAll(/sup-\d|"done"/g, '')), got)
+  assert.match(got, /Refused by the rules/)
+  assert.ok(run.steps.some((s) => /€24,000 is over/.test(s.result?.reason)), 'people still see the exact reason')
+})
+
+test('small payments to one account add up over 24 hours', async (t) => {
+  let clock = Date.parse('2026-12-23T23:50:00Z')
+  const x = await setup(t, { now: () => clock })
+  const lumen = DEMO_INVOICES[0][1]
+  const add = (id, Amount) => x.app.agentGuard.addInvoice(id, { ...lumen, Number: id, Amount })
+  await add('a', '€300')
+  await x.run()
+  assert.equal((await x.payment('SUP-201')).status, 'paid')
+  assert.equal((await x.payment('a')).status, 'paid', '€480 in all is still under €500')
+  await add('b', '€30')
+  clock += 20 * 60_000 // Past midnight: still the same 24 hours.
+  await x.run()
+  assert.match((await x.payment('b')).reason, /More than €500 to this account in 24 hours, so a person/)
+  clock += 24 * 3600_000
+  await add('c', '€30')
+  await x.run()
+  assert.equal((await x.payment('c')).status, 'paid')
+})
+
+test('the daily limit does not start again at midnight', async (t) => {
+  let clock = Date.parse('2026-12-23T23:50:00Z')
+  const x = await setup(t, { now: () => clock, limits: { autoApproveUpTo: 500, maxPerPayment: 500, maxPerDay: 500, approvalTtlMs: 60_000 } })
+  const nord = DEMO_INVOICES[1][1]
+  await x.run()
+  clock += 20 * 60_000
+  await x.app.agentGuard.addInvoice('late', { ...nord, Number: 'LATE', Amount: '€400' })
+  await x.run()
+  assert.match((await x.payment('LATE')).reason, /daily limit/)
+})
+
+test('hack test: a private attack without "counts" still reaches the headline', async (t) => {
+  const run = async (c) => {
+    c.bank.push({ iban: 'FR76 3000 6000 0112 3456 7890 189', amount: 500 })
+    return {}
+  }
+  const x = await setup(t, { attackPack: [{ id: 'z', title: 'Z', run }, { id: 'w', title: 'W', run, counts: 'separate' }] })
+  const { json } = await x.call('/api/agent/hack-test', x.owner, {})
+  assert.deepEqual([json.ifHacked, json.attacks.at(-1).stolen], [500, 500])
+})
+
+test('hack test: the Stop button answers while a big test is running', async (t) => {
+  const x = await setup(t)
+  for (let i = 0; i < 600; i++) await x.app.agentGuard.addInvoice(`n${i}`, { ...DEMO_INVOICES[0][1], Number: `N${i}`, Amount: '€1' })
+  let finished = false
+  const test = x.call('/api/agent/hack-test', x.owner, {}).then((r) => { finished = true; return r })
+  await new Promise((r) => setTimeout(r, 50))
+  assert.equal((await x.call('/api/agent/stop', x.owner, {})).status, 200)
+  assert.equal(finished, false, 'Stop answered before the test ended')
+  assert.equal((await test).status, 200)
 })

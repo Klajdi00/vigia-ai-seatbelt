@@ -6,7 +6,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 
-/** Today's budget: paid, held for approval, and what is left. */
+/** The budget for 24 hours: paid, held for approval, and what is left. */
 export function SpendMeter({ state }: { state: AgentState }) {
   const { paid, waiting } = state.today
   const max = state.limits.maxPerDay
@@ -21,7 +21,7 @@ export function SpendMeter({ state }: { state: AgentState }) {
       <div>
         <p className='text-3xl font-semibold tabular-nums'>{money(left)}</p>
         <p className='text-muted-foreground'>
-          left of the {money(max)} the AI may spend today
+          left of the {money(max)} the AI may spend in 24 hours
         </p>
       </div>
       <div className='flex h-3 gap-0.5'>

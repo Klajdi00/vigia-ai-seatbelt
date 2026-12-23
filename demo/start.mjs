@@ -49,8 +49,9 @@ if (process.env.VIGIA_AI) {
 let attackPack = []
 if (process.env.VIGIA_ATTACK_PACK) {
   attackPack = (await import(pathToFileURL(resolve(process.env.VIGIA_ATTACK_PACK)).href)).default
-  if (!Array.isArray(attackPack) || attackPack.some((a) => !a?.id || !a.title || typeof a.run !== 'function')) {
-    console.error('The attack pack must export a list of { id, title, run }.')
+  if (!Array.isArray(attackPack) || attackPack.some((a) => !a?.id || !a.title || typeof a.run !== 'function' ||
+    !['hacked', 'fooled', 'separate', undefined].includes(a.counts))) {
+    console.error('The attack pack must export a list of { id, title, run, counts }.')
     process.exit(1)
   }
   console.log(`Attack pack loaded: ${attackPack.length} more attacks`)
@@ -109,7 +110,7 @@ async function fresh() {
   delayMs = Number(process.env.DEMO_DELAY ?? 1100)
   app.server.closeAllConnections()
   app.server.close()
-  return { handler, tokens }
+  return { handler, tokens, issued: new Set(Object.values(tokens)), password }
 }
 
 let current = await fresh()
@@ -117,6 +118,16 @@ const cookie = (id) => `vigia_session=${current.tokens[id]}; HttpOnly; Path=/; S
 const headers = {
   'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin',
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+}
+// A new sign-in each time: the old one may have been signed out, or be too old.
+const signIn = async (id) => {
+  const r = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: `${id}@demo.test`, password: current.password }),
+  })
+  if (!r.ok) throw new Error(`Demo sign-in failed: ${r.status}`)
+  current.tokens[id] = (await r.json()).token
+  current.issued.add(current.tokens[id])
 }
 const go = (res, id) => {
   res.writeHead(303, { ...headers, location: '/', 'set-cookie': cookie(id), 'cache-control': 'no-store' })
@@ -136,12 +147,12 @@ createServer(async (req, res) => {
     if (req.method !== 'GET') { res.writeHead(405); return res.end() }
     const as = pathname.match(/^\/demo\/as\/(\w+)$/)?.[1]
     if (as) {
-      if (Object.hasOwn(PEOPLE, as)) return go(res, as)
+      if (Object.hasOwn(PEOPLE, as)) { await signIn(as); return go(res, as) }
       res.writeHead(404); return res.end('Unknown person')
     }
     // First visit, or a session from before a restart: open as the owner.
     const session = req.headers.cookie?.match(/(?:^|;\s*)vigia_session=([^;]+)/)?.[1]
-    if (pathname === '/' && !Object.values(current.tokens).includes(session)) return go(res, 'nora')
+    if (pathname === '/' && !current.issued.has(session)) return go(res, 'nora')
 
     if (extname(pathname)) {
       const file = resolve(dist, `.${decodeURIComponent(pathname)}`)

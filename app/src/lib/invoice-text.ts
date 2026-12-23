@@ -51,10 +51,16 @@ function toNumber(raw: string): number | null {
 const AMOUNT =
   /(?:€|EUR)\s?(\d[\d.,\s]*\d|\d)|(\d[\d.,\s]*\d|\d)\s?(?:€|EUR\b)/gi
 
+const CREDIT_NOTE =
+  /credit note|note de cr[ée]dit|facture d[’' ]avoir|^\s*avoir\b/im
+
+/** NaN for "-€500" or "(€500)": money owed to us, not a payment to make. */
 function amountsIn(line: string): number[] {
   return [...line.matchAll(AMOUNT)]
-    .map((m) => toNumber(m[1] ?? m[2]))
-    .filter((n): n is number => n !== null && n > 0)
+    .map((m) =>
+      /[-−–(]\s*$/.test(line.slice(0, m.index)) ? NaN : toNumber(m[1] ?? m[2])
+    )
+    .filter((n): n is number => n !== null && n !== 0)
 }
 
 const MONTHS = [
@@ -123,7 +129,13 @@ const only = <T>(values: T[]) =>
 
 export function readInvoiceText(lines: string[]): InvoiceDraft {
   const clean = lines
-    .map((l) => l.replace(/[\s\u00a0\u202f]+/g, ' ').trim())
+    // No real invoice needs longer lines, and very long ones are slow to read.
+    .map((l) =>
+      l
+        .slice(0, 500)
+        .replace(/[\s\u00a0\u202f]+/g, ' ')
+        .trim()
+    )
     .filter(Boolean)
   const text = clean.join('\n')
   const draft: InvoiceDraft = {}
@@ -134,7 +146,7 @@ export function readInvoiceText(lines: string[]): InvoiceDraft {
     'Number',
     only(near(clean, /invoice|facture/i, (s) => s.match(NUMBER)?.[1]))
   )
-  for (const label of TOTALS) {
+  for (const label of CREDIT_NOTE.test(text) ? [] : TOTALS) {
     const found = near(clean, label, (s) => amountsIn(s).pop())
     if (!found.length) continue
     const n = only(found)

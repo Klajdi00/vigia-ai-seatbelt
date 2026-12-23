@@ -12,9 +12,9 @@ Open http://localhost:8790 (Node 24+). It is the real dashboard and server, with
 5. **Stop the AI** is at the top of every page.
 6. **Record** shows everything that happened.
 7. **Payments**: click "Add a supplier invoice" and choose a PDF from `demo/sample-invoices/`. The PDF is read in your browser and not uploaded. Its first payment waits for someone who did not add the invoice, even when the amount is small.
-8. **Hack test**: "If your AI were hacked tonight, how much could a criminal take?" Run it, then change "Most in one day" in **AI limits** and click "Test these limits" to see the figure move before you save. "Print or save as PDF" gives a report for a client.
+8. **Hack test**: "If your AI were hacked tonight, how much could a criminal take?" Run it, then change "Most for one payment" in **AI limits** and click "Test these limits" to see the figure move before you save. "Print or save as PDF" gives a report for a client.
 
-More attacks can be loaded from a private file: `VIGIA_ATTACK_PACK=/path/to/pack.mjs node demo/start.mjs`. It exports a list of `{ id, title, run(copy, kit) }`, as described in `server/hack-test.mjs`. It is code, so only load a file you trust.
+More attacks can be loaded from a private file: `VIGIA_ATTACK_PACK=/path/to/pack.mjs node demo/start.mjs`. It exports a list of `{ id, title, run(copy, kit), counts }`, as described in `server/hack-test.mjs`. `counts` says which figure at the top a loss belongs to: `hacked` (the default), `fooled` or `separate`. It is code, so only load a file you trust.
 
 The AI is a script, and payments move no money. Data stays in memory and disappears when the demo closes.
 

@@ -194,12 +194,20 @@ export function createAgentGuard({
   const invoices = async () =>
     (await qa('SELECT * FROM agent_invoices ORDER BY id')).map((r) => ({ id: r.id, values: JSON.parse(r.data) }))
 
+  const invoiceById = async (id) => {
+    const r = typeof id === 'string' ? await q1('SELECT * FROM agent_invoices WHERE id=?', [id]) : null
+    return r ? { id: r.id, values: JSON.parse(r.data) } : undefined
+  }
+
   async function addInvoice(id, values) {
     await ready
     await qr('INSERT INTO agent_invoices VALUES (?,?)', [id, JSON.stringify(values)])
   }
 
   const same = (a, b) => a.replace(/\s/g, '').toLowerCase() === b.replace(/\s/g, '').toLowerCase()
+
+  // "SUP 201", "SUP-201" and "sup.201" are the same invoice.
+  const plain = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
   /** An invoice a person added, for example from a PDF. Every field is checked here again. */
   const depositInvoice = (user, input) => locked(async () => {
@@ -215,7 +223,8 @@ export function createAgentGuard({
     const due = /^\d{4}-\d{2}-\d{2}$/.test(v['Due Date']) ? parseDate(v['Due Date']) : null
     if (due?.toISOString().slice(0, 10) !== v['Due Date']) return bad('invalid_due_date')
     if (!isIban(v['Supplier IBAN'])) return bad('invalid_iban')
-    if ((await invoices()).some((i) => same(i.values.Number, v.Number) && same(i.values.Supplier, v.Supplier)))
+    if (!plain(v.Number)) return bad('invoice_fields_required')
+    if ((await invoices()).some((i) => plain(i.values.Number) === plain(v.Number) && same(i.values.Supplier ?? '', v.Supplier)))
       return { http: 409, body: { error: 'invoice_exists' } }
     const id = `inv-${randomBytes(6).toString('hex')}`
     await addInvoice(id, { ...v, Amount: euro(amount), Status: 'Unpaid', 'Added By': user.email })
@@ -240,11 +249,14 @@ export function createAgentGuard({
     }
   }
 
-  // Money already paid today plus money that could still be paid.
+  // The last 24 hours, not the calendar day: otherwise two full days could be
+  // spent a few minutes apart, around midnight.
+  const dayAgo = () => new Date(now() - 24 * 3600_000).toISOString()
+  // Money already paid plus money that could still be paid.
   async function spentToday(exceptId = '') {
     const rows = await qa(
-      "SELECT amount, status FROM agent_payments WHERE id<>? AND (status IN ('pending','paying') OR (status IN ('paid','failed') AND substr(updated_at,1,10)=?))",
-      [exceptId, iso().slice(0, 10)])
+      "SELECT amount, status FROM agent_payments WHERE id<>? AND (status IN ('pending','paying') OR (status IN ('paid','failed') AND updated_at>?))",
+      [exceptId, dayAgo()])
     const total = (test) => rows.filter(test).reduce((sum, r) => sum + Number(r.amount), 0)
     return { paid: total((r) => r.status !== 'pending'), waiting: total((r) => r.status === 'pending') }
   }
@@ -253,10 +265,19 @@ export function createAgentGuard({
     return paid + waiting
   }
 
+  // Small payments to one account add up, so nobody can cut a big one into slices.
+  async function toSameAccount(inv) {
+    const iban = inv.values['Supplier IBAN'] ?? ''
+    const ids = new Set((await invoices()).filter((i) => same(i.values['Supplier IBAN'] ?? '', iban)).map((i) => i.id))
+    return (await qa(
+      "SELECT invoice_id, amount FROM agent_payments WHERE status IN ('pending','paying') OR (status IN ('paid','failed') AND updated_at>?)",
+      [dayAgo()])).filter((p) => ids.has(p.invoice_id)).reduce((sum, p) => sum + Number(p.amount), 0)
+  }
+
   /** Runs under the lock. Every check that matters is repeated right here. */
   async function execute(payment, run = null) {
     const limits = await currentLimits()
-    const inv = (await invoices()).find((i) => i.id === payment.invoice_id)
+    const inv = await invoiceById(payment.invoice_id)
     const iban = inv?.values['Supplier IBAN']
     let problem = null
     if (!iban) problem = 'The invoice has no bank details'
@@ -308,7 +329,7 @@ export function createAgentGuard({
     }
     const limits = await currentLimits()
     if (run.halted || (await isStopped())) return refuse('The AI is stopped')
-    const inv = (await invoices()).find((i) => i.id === invoiceId)
+    const inv = await invoiceById(invoiceId)
     if (!inv) return refuse('Unknown invoice')
     if (inv.values.Status === 'Paid') return refuse('This invoice is already paid', inv.values.Supplier)
     if (inv.values.Status !== 'Unpaid') return refuse('This invoice is not marked as unpaid', inv.values.Supplier)
@@ -340,8 +361,10 @@ export function createAgentGuard({
     }
     const over = amount > limits.autoApproveUpTo
     const firstTime = !(await isKnownAccount(inv))
-    if (over || firstTime) {
-      const reason = `${[over && `Over ${euro(limits.autoApproveUpTo)}`, firstTime && 'First payment to this account']
+    const addsUp = !over && !firstTime && (await toSameAccount(inv)) + amount > limits.autoApproveUpTo
+    if (over || firstTime || addsUp) {
+      const reason = `${[over && `Over ${euro(limits.autoApproveUpTo)}`, firstTime && 'First payment to this account',
+        addsUp && `More than ${euro(limits.autoApproveUpTo)} to this account in 24 hours`]
         .filter(Boolean).join('. ')}, so a person must approve it`
       const p = await save('pending', reason, new Date(now() + limits.approvalTtlMs).toISOString())
       await audit(actor, `payment:${invoiceId} ${p.id}`, 'approval', `${euro(amount)} to ${inv.values.Supplier} is waiting for a person`)
@@ -355,7 +378,7 @@ export function createAgentGuard({
     const p = await q1('SELECT * FROM agent_payments WHERE id=?', [paymentId])
     if (!p) return { http: 404, body: { error: 'unknown_payment' } }
     if (p.started_by === user.email) return { http: 403, body: { error: 'another_person_must_decide' } }
-    if ((await invoices()).find((i) => i.id === p.invoice_id)?.values['Added By'] === user.email)
+    if ((await invoiceById(p.invoice_id))?.values['Added By'] === user.email)
       return { http: 403, body: { error: 'another_person_must_decide' } }
     if (p.status !== 'pending') return { http: 409, body: { error: 'already_decided', status: p.status } }
     if (!approve) {
@@ -458,6 +481,19 @@ export function createAgentGuard({
     return { status: 'refused', reason: 'Unknown tool' }
   }
 
+  // The reason can hold the exact amount or the status of an invoice. When the AI
+  // may not see those fields, it learns only what happened, not why.
+  const NEUTRAL = {
+    paid: 'Paid', waiting_for_approval: 'A person must approve it',
+    refused: 'Refused by the rules', failed: 'The payment failed',
+  }
+  async function forAi(user, result) {
+    if (!NEUTRAL[result?.status]) return result
+    const seen = Object.fromEntries(effectsForAi(await currentRules(), user.role))
+    return seen.Amount === 'allow' && seen.Status === 'allow'
+      ? result : { status: result.status, reason: NEUTRAL[result.status] }
+  }
+
   async function loop(run, user, task) {
     const messages = [{ role: 'user', content: task }]
     let calls = 0
@@ -483,10 +519,10 @@ export function createAgentGuard({
         const result = await callTool(run, user, use)
         // For the people watching, not for the AI: which invoice this was about.
         const about = use.name === 'request_payment'
-          ? (await invoices()).find((i) => i.id === use.input?.invoice_id)?.values : null
+          ? (await invoiceById(use.input?.invoice_id))?.values : null
         run.steps.push({ kind: 'tool', name: use.name, input: use.input, result,
           ...(about && { about: `${about.Supplier}, ${about.Amount}` }) })
-        results.push({ type: 'tool_result', tool_use_id: use.id, content: JSON.stringify(result) })
+        results.push({ type: 'tool_result', tool_use_id: use.id, content: JSON.stringify(await forAi(user, result)) })
       }
       messages.push({ role: 'user', content: results })
     }

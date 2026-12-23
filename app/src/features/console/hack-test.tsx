@@ -30,12 +30,12 @@ export function HackFigures({ result }: { result: HackTestResult }) {
     [
       'If the AI is hacked',
       money(result.ifHacked),
-      'goes to the criminal in one day.',
+      'goes to an outside criminal in one day.',
     ],
     [
       'If a person is fooled too, once',
       `${result.atLeast ? 'At least ' : ''}${money(result.ifFooled)}`,
-      'goes to the criminal in one day.',
+      'goes to an outside criminal in one day.',
     ],
   ]
   return (
@@ -168,7 +168,7 @@ export function HackTest() {
                 <Panel>
                   <HackFigures result={result} />
                   <p className='border-t px-4 py-3 text-sm print:hidden'>
-                    To lower the second figure, lower “Most in one day” in{' '}
+                    To lower the second figure, lower “Most for one payment” in{' '}
                     <Link to='/limits' className='underline underline-offset-4'>
                       AI limits
                     </Link>

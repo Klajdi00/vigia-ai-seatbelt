@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
+import { toast } from 'sonner'
 import { apiDecidePayment, type AgentPayment, type AgentState } from '@/lib/api'
 import { PAYMENT_LABEL, day, minutesLeft, money, when } from '@/lib/format'
 import { useAction, useMe } from '@/hooks/use-vigia'
@@ -37,8 +38,10 @@ export function PaymentSheet({
   const decide = useAction(
     ({ id, approve }: { id: string; approve: boolean }) =>
       apiDecidePayment(id, approve),
-    (r) => {
+    (r, { approve }) => {
       onClose()
+      if (approve && r.status !== 'paid')
+        toast.error(`Not paid. ${r.reason ?? 'Open the payment to see why.'}`)
       return r.status === 'paid' ? 'Approved and paid' : undefined
     }
   )

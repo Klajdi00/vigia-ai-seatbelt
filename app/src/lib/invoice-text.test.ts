@@ -77,3 +77,22 @@ describe('readInvoiceText', () => {
     ).toBe('€600')
   })
 })
+
+describe('money owed to us', () => {
+  it.each([
+    ['Total due: -€500.00'],
+    ['Net à payer : -500,00 €'],
+    ['Total due (€500.00)'],
+    ['Credit note', 'Total due €500.00'],
+    ["Facture d'avoir", 'Net à payer 500,00 €'],
+  ])('leaves the amount empty: %s', (...lines) => {
+    expect(readInvoiceText(['Harbour Print Ltd', ...lines]).Amount).toBe(
+      undefined
+    )
+  })
+  it('reads a very long line quickly', () => {
+    const began = performance.now()
+    readInvoiceText([`Total ${'1 '.repeat(200_000)}`])
+    expect(performance.now() - began).toBeLessThan(500)
+  })
+})
